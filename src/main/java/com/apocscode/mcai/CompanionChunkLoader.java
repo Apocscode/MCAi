@@ -43,6 +43,9 @@ public class CompanionChunkLoader {
      */
     public void startLoading(Entity companion) {
         if (!(companion.level() instanceof ServerLevel serverLevel)) return;
+        if (loadedChunk != null) {
+            stopLoading();
+        }
         this.owner = companion;
         this.level = serverLevel;
         ChunkPos pos = new ChunkPos(companion.blockPosition());
@@ -52,12 +55,24 @@ public class CompanionChunkLoader {
     }
 
     /**
-     * Update the loaded chunk if the companion has moved to a different chunk.
+     * Update the loaded chunk if the companion has moved to a different chunk or dimension.
      * Call this periodically from TaskManager.tick().
      */
     public void updatePosition(Entity companion) {
         if (loadedChunk == null || level == null) return;
+        if (!(companion.level() instanceof ServerLevel currentLevel)) return;
         ChunkPos current = new ChunkPos(companion.blockPosition());
+        if (currentLevel != this.level) {
+            // Dimension changed — release tickets in old dimension, load in new
+            forceChunks(loadedChunk, false);
+            this.owner = companion;
+            this.level = currentLevel;
+            forceChunks(current, true);
+            MCAi.LOGGER.debug("Companion chunk loading changed dimension: ({},{}) → ({},{})",
+                    loadedChunk.x, loadedChunk.z, current.x, current.z);
+            loadedChunk = current;
+            return;
+        }
         if (!current.equals(loadedChunk)) {
             // Unload old, load new
             forceChunks(loadedChunk, false);
@@ -78,6 +93,8 @@ public class CompanionChunkLoader {
                     loadedChunk.x, loadedChunk.z);
             loadedChunk = null;
         }
+        this.level = null;
+        this.owner = null;
     }
 
     /**
